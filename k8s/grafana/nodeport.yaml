@@ -1,0 +1,42 @@
+# NodePort services for PoC access from outside the cluster
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-nodeport
+  namespace: otel-poc
+  labels:
+    app: grafana
+spec:
+  selector:
+    app: grafana
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      nodePort: 30300
+      protocol: TCP
+  type: NodePort
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy-nodeport
+  namespace: otel-poc
+  labels:
+    app: alloy
+spec:
+  selector:
+    app: alloy
+  ports:
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      nodePort: 30418
+      protocol: TCP
+    - name: ui
+      port: 12345
+      targetPort: 12345
+      nodePort: 30345
+      protocol: TCP
+  type: NodePort

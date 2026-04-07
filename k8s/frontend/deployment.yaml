@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: otel-poc
+  labels:
+    app: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          # Build this image from ./frontend with:
+          #   docker build \
+          #     --build-arg REACT_APP_OTLP_ENDPOINT=http://<alloy-external-ip>:4318 \
+          #     -t crm-otel-frontend:latest ./frontend
+          # Then push to your registry and update the image reference below.
+          image: crm-otel-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            # The OTLP endpoint is baked into the React bundle at build time.
+            # This env var is here for documentation / override purposes only.
+            - name: REACT_APP_OTLP_ENDPOINT
+              value: "http://alloy.otel-poc.svc.cluster.local:4318"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: otel-poc
+  labels:
+    app: frontend
+spec:
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
+  type: ClusterIP
+---
+# NodePort for local access during development / PoC
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-nodeport
+  namespace: otel-poc
+  labels:
+    app: frontend
+spec:
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30080
+      protocol: TCP
+  type: NodePort
