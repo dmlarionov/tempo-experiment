@@ -5,7 +5,6 @@ import { ZoneContextManager } from '@opentelemetry/context-zone';
 import { Resource } from '@opentelemetry/resources';
 import { SEMRESATTRS_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import { registerInstrumentations } from '@opentelemetry/instrumentation';
-import { FetchInstrumentation } from '@opentelemetry/instrumentation-fetch';
 import { XMLHttpRequestInstrumentation } from '@opentelemetry/instrumentation-xml-http-request';
 
 // Vite exposes env vars via import.meta.env.VITE_*
@@ -31,12 +30,12 @@ provider.register({
   contextManager: new ZoneContextManager(),
 });
 
+// FetchInstrumentation is intentionally NOT registered here.
+// tracedFetch() creates manual spans with the full URL in the span name
+// (e.g. "HTTP GET /api/holdings/1"). Using FetchInstrumentation alongside
+// tracedFetch would produce duplicate HTTP spans — one manual, one automatic.
 registerInstrumentations({
   instrumentations: [
-    new FetchInstrumentation({
-      propagateTraceHeaderCorsUrls: [/.*/],
-      clearTimingResources: true,
-    }),
     new XMLHttpRequestInstrumentation({
       propagateTraceHeaderCorsUrls: [/.*/],
     }),
