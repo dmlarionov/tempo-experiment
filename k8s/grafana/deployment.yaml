@@ -36,13 +36,19 @@ spec:
               value: Viewer
             - name: GF_FEATURE_TOGGLES_ENABLE
               value: traceqlEditor traceToMetrics
+            # Explicitly set the dashboards path to /dashboards (outside /var/lib/grafana)
+            # so the storage emptyDir does not shadow the dashboards ConfigMap mount.
+            - name: GF_PATHS_DATA
+              value: /var/lib/grafana
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
             - name: dashboards-provider
               mountPath: /etc/grafana/provisioning/dashboards
+            # Mount dashboards OUTSIDE /var/lib/grafana to avoid being shadowed
+            # by the storage emptyDir. The provider config points here.
             - name: dashboards
-              mountPath: /var/lib/grafana/dashboards
+              mountPath: /grafana-dashboards
             - name: storage
               mountPath: /var/lib/grafana
           resources:

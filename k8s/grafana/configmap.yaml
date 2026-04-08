@@ -20,6 +20,8 @@ data:
             datasourceUid: prometheus
           nodeGraph:
             enabled: true
+          search:
+            hide: false
           traceQuery:
             timeShiftEnabled: true
             spanStartTimeShift: "1h"
@@ -27,8 +29,6 @@ data:
           spanBar:
             type: "Tag"
             tag: "http.path"
-          lokiSearch:
-            datasourceUid: ""
         editable: true
 
       # ── Prometheus (spanmetrics from Alloy) ─────────────────────────────────
@@ -61,7 +61,7 @@ data:
         disableDeletion: false
         updateIntervalSeconds: 30
         options:
-          path: /var/lib/grafana/dashboards
+          path: /grafana-dashboards
 ---
 apiVersion: v1
 kind: ConfigMap
