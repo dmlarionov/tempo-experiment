@@ -1,22 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { useSpan, tracedFetchJson } from '../telemetry';
+import React, { useEffect, useState, useContext } from 'react';
+import { SpanProvider, tracedFetchJson } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import HoldingMain from '../components/HoldingMain';
 import HoldingClients from '../components/HoldingClients';
 import ContactList from '../components/ContactList';
 
-/**
- * form.holding
- * Holding card. Embeds HoldingMain, HoldingClients, and ContactList
- * as reusable sub-components, each tracked independently.
- */
-function HoldingForm({ holdingId = 1 }) {
-  useSpan('form.holding', { 'holding.id': String(holdingId) });
-
+function HoldingFormInner({ holdingId }) {
+  const formSpanCtx = useContext(OtelSpanContext);
   const [holding, setHolding] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/holdings/${holdingId}`)
+    tracedFetchJson(`/api/holdings/${holdingId}`, {}, formSpanCtx)
       .then((data) => setHolding(data))
       .catch(() =>
         setHolding({
@@ -29,7 +24,7 @@ function HoldingForm({ holdingId = 1 }) {
         })
       )
       .finally(() => setLoading(false));
-  }, [holdingId]);
+  }, [holdingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading holding…</div>;
 
@@ -37,15 +32,26 @@ function HoldingForm({ holdingId = 1 }) {
     <div className="form-page">
       <h2>Holding: {holding?.name}</h2>
 
-      {/* component.holding_main — main holding info */}
+      {/* component.holding_main — child of form.holding */}
       <HoldingMain holdingId={holdingId} />
 
-      {/* component.holding_clients — member organisations */}
+      {/* component.holding_clients — child of form.holding */}
       <HoldingClients holdingId={holdingId} />
 
-      {/* component.contact_list — contacts */}
+      {/* component.contact_list — child of form.holding */}
       <ContactList entityType="holding" entityId={holdingId} />
     </div>
+  );
+}
+
+/**
+ * form.holding
+ */
+function HoldingForm({ holdingId = 1 }) {
+  return (
+    <SpanProvider name="form.holding" attributes={{ 'holding.id': String(holdingId) }}>
+      <HoldingFormInner holdingId={holdingId} />
+    </SpanProvider>
   );
 }
 

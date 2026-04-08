@@ -1,21 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { useSpan, tracedFetchJson } from '../telemetry';
+import React, { useEffect, useState, useContext } from 'react';
+import { SpanProvider, tracedFetchJson } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import HoldingMain from '../components/HoldingMain';
 import ContactList from '../components/ContactList';
 
-/**
- * form.organisation
- * Organisation card. Embeds HoldingMain (component.holding_main) and
- * ContactList (component.contact_list) as reusable sub-components.
- */
-function OrganisationForm({ orgId = 1 }) {
-  useSpan('form.organisation', { 'organisation.id': String(orgId) });
-
+function OrganisationFormInner({ orgId }) {
+  const formSpanCtx = useContext(OtelSpanContext);
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/organisations/${orgId}`)
+    tracedFetchJson(`/api/organisations/${orgId}`, {}, formSpanCtx)
       .then((data) => setOrg(data))
       .catch(() =>
         setOrg({
@@ -27,7 +22,7 @@ function OrganisationForm({ orgId = 1 }) {
         })
       )
       .finally(() => setLoading(false));
-  }, [orgId]);
+  }, [orgId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading organisation…</div>;
 
@@ -45,11 +40,23 @@ function OrganisationForm({ orgId = 1 }) {
         </table>
       </section>
 
-      {/* Holding data embedded in the organisation card */}
+      {/* component.holding_main — child of form.organisation */}
       {org?.holdingId && <HoldingMain holdingId={org.holdingId} />}
 
+      {/* component.contact_list — child of form.organisation */}
       <ContactList entityType="organisation" entityId={orgId} />
     </div>
+  );
+}
+
+/**
+ * form.organisation
+ */
+function OrganisationForm({ orgId = 1 }) {
+  return (
+    <SpanProvider name="form.organisation" attributes={{ 'organisation.id': String(orgId) }}>
+      <OrganisationFormInner orgId={orgId} />
+    </SpanProvider>
   );
 }
 

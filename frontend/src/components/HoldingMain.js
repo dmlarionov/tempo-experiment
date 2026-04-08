@@ -1,24 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { useSpan } from '../telemetry';
-import { tracedFetchJson } from '../telemetry';
+import { useSpan, tracedFetchJson } from '../telemetry';
 
 /**
  * component.holding_main
  * Displays the main data of a holding (name, industry, revenue, etc.)
  * without the list of member organisations.
+ *
+ * useSpan() returns spanCtx — the OTel context with this component's span
+ * set as active. We pass it to tracedFetchJson so the HTTP span becomes a
+ * child of component.holding_main (which is itself a child of the form span).
  */
 function HoldingMain({ holdingId }) {
-  useSpan('component.holding_main', { 'holding.id': String(holdingId) });
+  const { spanCtx } = useSpan('component.holding_main', { 'holding.id': String(holdingId) });
 
   const [holding, setHolding] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/holdings/${holdingId}`)
+    tracedFetchJson(`/api/holdings/${holdingId}`, {}, spanCtx)
       .then((data) => setHolding(data))
       .catch(() => setHolding({ name: 'Demo Holding Corp', industry: 'Finance', revenue: '$4.2B' }))
       .finally(() => setLoading(false));
-  }, [holdingId]);
+  }, [holdingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading holding data…</div>;
 

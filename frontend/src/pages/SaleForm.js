@@ -1,19 +1,15 @@
-import React, { useEffect, useState } from 'react';
-import { useSpan, tracedFetchJson } from '../telemetry';
+import React, { useEffect, useState, useContext } from 'react';
+import { SpanProvider, tracedFetchJson } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import ContactList from '../components/ContactList';
 
-/**
- * form.sale
- * Sale card / form.
- */
-function SaleForm({ saleId = 1 }) {
-  useSpan('form.sale', { 'sale.id': String(saleId) });
-
+function SaleFormInner({ saleId }) {
+  const formSpanCtx = useContext(OtelSpanContext);
   const [sale, setSale] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/sales/${saleId}`)
+    tracedFetchJson(`/api/sales/${saleId}`, {}, formSpanCtx)
       .then((data) => setSale(data))
       .catch(() =>
         setSale({
@@ -26,7 +22,7 @@ function SaleForm({ saleId = 1 }) {
         })
       )
       .finally(() => setLoading(false));
-  }, [saleId]);
+  }, [saleId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading sale…</div>;
 
@@ -46,8 +42,20 @@ function SaleForm({ saleId = 1 }) {
         </table>
       </section>
 
+      {/* component.contact_list — child of form.sale */}
       <ContactList entityType="sale" entityId={saleId} />
     </div>
+  );
+}
+
+/**
+ * form.sale
+ */
+function SaleForm({ saleId = 1 }) {
+  return (
+    <SpanProvider name="form.sale" attributes={{ 'sale.id': String(saleId) }}>
+      <SaleFormInner saleId={saleId} />
+    </SpanProvider>
   );
 }
 

@@ -84,17 +84,22 @@ All names are **lowercase** per [OTel General Naming Considerations](https://ope
 ### 1. Build the frontend image
 
 ```bash
-# From the repo root
+# From the repo root — use localhost when the browser runs on the same machine
+# as the Kubernetes node (Docker Desktop, minikube with port-forward, etc.)
 docker build \
-  --build-arg VITE_OTLP_ENDPOINT=http://<NODE_IP>:30418 \
+  --build-arg VITE_OTLP_ENDPOINT=http://localhost:30418 \
   -t crm-otel-frontend:latest \
   ./frontend
 ```
 
-> **Note:** Replace `<NODE_IP>` with the IP of your Kubernetes node.  
-> The OTLP endpoint is baked into the bundle at build time (Vite `VITE_*` env var)
-> because browsers cannot resolve in-cluster DNS names.  
-> For local `minikube` use: `$(minikube ip)`.
+> **Why `localhost`?**  
+> `VITE_OTLP_ENDPOINT` is baked into the JS bundle at build time.  
+> The browser (running on your laptop) sends traces to this URL, so it must be
+> reachable from the browser — not from inside the cluster.  
+> `localhost:30418` works when the Kubernetes NodePort is forwarded to your
+> local machine (Docker Desktop does this automatically; for minikube run
+> `minikube tunnel` or `kubectl port-forward`).  
+> If your cluster node has a different public IP, replace `localhost` with that IP.
 
 ### 2. Load the image into your cluster
 

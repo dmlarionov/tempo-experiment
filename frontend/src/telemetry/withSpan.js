@@ -1,32 +1,94 @@
-import React, { useEffect, useRef } from 'react';
-import { context, trace, SpanStatusCode } from '@opentelemetry/api';
+import React, { useEffect, useRef, createContext, useContext } from 'react';
+import { context as otelContext, trace, SpanStatusCode } from '@opentelemetry/api';
 import { tracer } from './tracer';
 
+// ── Span context propagation ──────────────────────────────────────────────────
+// React context that carries the OTel Context of the nearest parent span.
+// This allows child components to attach their spans as children of the form span.
+export const OtelSpanContext = createContext(otelContext.active());
+
 /**
- * Higher-Order Component that wraps a component render in an OpenTelemetry span.
+ * useSpan(spanName, attributes?)
+ *
+ * Starts a span SYNCHRONOUSLY on first render (not in useEffect) so that
+ * the span context is available immediately for tracedFetch calls inside
+ * useEffect hooks.
+ *
+ * Returns { spanRef, spanCtx } where:
+ *   - spanRef.current  — the active Span object
+ *   - spanCtx          — the OTel Context with this span set as active
+ *                        Pass this to tracedFetch() so fetch spans are children.
  *
  * Usage:
- *   const TracedLeadForm = withSpan('form.lead')(LeadForm);
- *   const TracedHoldingMain = withSpan('component.holding_main')(HoldingMain);
+ *   function MyComponent({ id }) {
+ *     const { spanCtx } = useSpan('component.my_component', { 'entity.id': id });
+ *
+ *     useEffect(() => {
+ *       tracedFetchJson('/api/...', {}, spanCtx).then(...);
+ *     }, []);
+ *   }
+ */
+export function useSpan(spanName, attributes = {}) {
+  const parentCtx = useContext(OtelSpanContext);
+  const spanRef = useRef(null);
+  const spanCtxRef = useRef(null);
+
+  // Start span synchronously on first render so spanCtx is available
+  // immediately when useEffect runs (same tick).
+  if (!spanRef.current) {
+    const span = otelContext.with(parentCtx, () =>
+      tracer.startSpan(spanName, {
+        attributes: {
+          'ui.component': spanName,
+          ...attributes,
+        },
+      })
+    );
+    spanRef.current = span;
+    spanCtxRef.current = trace.setSpan(parentCtx, span);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (spanRef.current) {
+        spanRef.current.setStatus({ code: SpanStatusCode.OK });
+        spanRef.current.end();
+        spanRef.current = null;
+      }
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { spanRef, spanCtx: spanCtxRef.current };
+}
+
+/**
+ * withSpan(spanName)(WrappedComponent)
+ *
+ * HOC that:
+ *  1. Starts a span on mount (parented to any ancestor span via OtelSpanContext)
+ *  2. Publishes its own OTel context via OtelSpanContext so that child
+ *     components' spans become children of this span
+ *  3. Ends the span on unmount
  */
 export function withSpan(spanName) {
   return function wrap(WrappedComponent) {
     function TracedComponent(props) {
+      const parentCtx = useContext(OtelSpanContext);
       const spanRef = useRef(null);
-      const startTimeRef = useRef(null);
+      const childCtxRef = useRef(parentCtx);
 
-      // Start span on mount
-      useEffect(() => {
-        startTimeRef.current = Date.now();
-        const span = tracer.startSpan(spanName, {
-          attributes: {
-            'ui.component': spanName,
-          },
-        });
+      if (!spanRef.current) {
+        const span = otelContext.with(parentCtx, () =>
+          tracer.startSpan(spanName, {
+            attributes: { 'ui.component': spanName },
+          })
+        );
         spanRef.current = span;
+        childCtxRef.current = trace.setSpan(parentCtx, span);
+      }
 
+      useEffect(() => {
         return () => {
-          // End span on unmount
           if (spanRef.current) {
             spanRef.current.setStatus({ code: SpanStatusCode.OK });
             spanRef.current.end();
@@ -35,7 +97,11 @@ export function withSpan(spanName) {
         };
       }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-      return React.createElement(WrappedComponent, props);
+      return (
+        <OtelSpanContext.Provider value={childCtxRef.current}>
+          <WrappedComponent {...props} />
+        </OtelSpanContext.Provider>
+      );
     }
 
     TracedComponent.displayName = `WithSpan(${spanName})[${
@@ -47,21 +113,36 @@ export function withSpan(spanName) {
 }
 
 /**
- * Hook version: useSpan(spanName)
- * Starts a span when the component mounts and ends it on unmount.
+ * SpanProvider
+ *
+ * Wraps children in a named span and publishes the span context so that
+ * all descendant useSpan() calls become child spans.
+ *
+ * Usage (preferred for pages/forms):
+ *   function LeadForm() {
+ *     return (
+ *       <SpanProvider name="form.lead">
+ *         <ContactList />
+ *       </SpanProvider>
+ *     );
+ *   }
  */
-export function useSpan(spanName, attributes = {}) {
+export function SpanProvider({ name, attributes = {}, children }) {
+  const parentCtx = useContext(OtelSpanContext);
   const spanRef = useRef(null);
+  const childCtxRef = useRef(parentCtx);
+
+  if (!spanRef.current) {
+    const span = otelContext.with(parentCtx, () =>
+      tracer.startSpan(name, {
+        attributes: { 'ui.component': name, ...attributes },
+      })
+    );
+    spanRef.current = span;
+    childCtxRef.current = trace.setSpan(parentCtx, span);
+  }
 
   useEffect(() => {
-    const span = tracer.startSpan(spanName, {
-      attributes: {
-        'ui.component': spanName,
-        ...attributes,
-      },
-    });
-    spanRef.current = span;
-
     return () => {
       if (spanRef.current) {
         spanRef.current.setStatus({ code: SpanStatusCode.OK });
@@ -71,7 +152,11 @@ export function useSpan(spanName, attributes = {}) {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return spanRef;
+  return (
+    <OtelSpanContext.Provider value={childCtxRef.current}>
+      {children}
+    </OtelSpanContext.Provider>
+  );
 }
 
 /**
