@@ -1,4 +1,4 @@
-// Must be imported first to initialize the OTel provider before any React code
+// Initialize the OTel provider before any React code
 import './telemetry';
 
 import React from 'react';
