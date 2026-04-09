@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { context as otelContext } from '@opentelemetry/api';
-import { SpanProvider, OtelEndSpanContext } from '../telemetry';
-import { OtelSpanContext } from '../telemetry/withSpan';
+import { SpanProvider, OtelSpanContext, OtelEndSpanContext } from '../telemetry';
 import HoldingMain from '../components/HoldingMain';
 import ContactList from '../components/ContactList';
 
