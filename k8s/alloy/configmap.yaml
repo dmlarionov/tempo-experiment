@@ -43,12 +43,13 @@ data:
         name = "service.name"
       }
       histogram {
-        // explicit {
-        //  buckets = ["5ms", "10ms", "25ms", "50ms", "100ms", "250ms", "500ms", "1s", "2s", "5s"]
-        // }
+        explicit {
+          buckets = ["5ms", "10ms", "25ms", "50ms", "100ms", "250ms", "500ms", "1s", "2s", "5s"]
+        }
       }
       namespace                    = "spanmetrics"
       metrics_expiration           = "5m"
+      metrics_flush_interval       = "15s"
       output {
         metrics = [otelcol.exporter.prometheus.default.input]
       }

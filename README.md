@@ -127,12 +127,7 @@ kind load docker-image crm-otel-frontend:latest
 ### 3. Deploy everything
 
 ```bash
-kubectl apply -f k8s/
-kubectl apply -f k8s/alloy
-kubectl apply -f k8s/tempo
-kubectl apply -f k8s/grafana
-kubectl apply -f k8s/frontend
-kubectl apply -f k8s/backend
+kubectl apply -f k8s --recursive
 ```
 
 Applies: namespace → alloy → tempo → grafana (prometheus + grafana) → frontend → backend.
@@ -158,8 +153,6 @@ minikube service -n otel-poc grafana-nodeport
 ```
 
 ### 6. Dev cycle
-
-Без учёта загрузки образов в Kubernetes цикл такой:
 
 ```bash
 # Backend
