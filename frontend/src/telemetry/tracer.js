@@ -10,28 +10,33 @@ import { FetchInstrumentation } from '@opentelemetry/instrumentation-fetch';
 const OTLP_ENDPOINT =
   import.meta.env.VITE_OTLP_ENDPOINT || 'http://localhost:4318';
 
+const OTLP_URL = `${OTLP_ENDPOINT}/v1/traces`;
+
 const provider = new WebTracerProvider({
   resource: new Resource({ [SEMRESATTRS_SERVICE_NAME]: 'crm-frontend' }),
   spanProcessors: [
     new BatchSpanProcessor(
-      new OTLPTraceExporter({ url: `${OTLP_ENDPOINT}/v1/traces` })
+      new OTLPTraceExporter({
+        url: OTLP_URL,
+        // 'omit' prevents the browser from sending cookies/credentials with the
+        // OTLP export request. This allows Alloy to respond with
+        // Access-Control-Allow-Origin: * (wildcard is forbidden when
+        // credentials mode is 'include').
+        fetchOptions: { credentials: 'omit' },
+      })
     ),
   ],
 });
 
 provider.register({ contextManager: new ZoneContextManager() });
 
-// FetchInstrumentation automatically:
-//   - creates HTTP spans named "HTTP GET <url>"
-//   - injects traceparent/tracestate headers
-//   - records http.status_code
-//   - parents the span to whatever OTel context is active at call time
-// Components call fetch() inside otelContext.with(spanCtx, ...) so the
-// HTTP span becomes a child of the component/form span.
 registerInstrumentations({
   instrumentations: [
     new FetchInstrumentation({
-      propagateTraceHeaderCorsUrls: [/.*/],
+      // Only inject traceparent into /api/* calls (backend).
+      // Exclude the OTLP endpoint to prevent recursive self-instrumentation.
+      propagateTraceHeaderCorsUrls: [/\/api\//],
+      ignoreUrls: [OTLP_URL],
       clearTimingResources: true,
     }),
   ],
