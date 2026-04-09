@@ -19,6 +19,9 @@ spec:
         - name: backend
           image: crm-otel-backend:latest
           imagePullPolicy: Never
+          env:
+            - name: OTLP_ENDPOINT
+              value: "http://alloy.otel-poc.svc.cluster.local:4318"
           ports:
             - name: http
               containerPort: 8080

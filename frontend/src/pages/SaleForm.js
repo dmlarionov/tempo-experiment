@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
-import { SpanProvider, tracedFetchJson } from '../telemetry';
-import { OtelSpanContext, OtelEndSpanContext } from '../telemetry/withSpan';
+import { context as otelContext } from '@opentelemetry/api';
+import { SpanProvider, OtelEndSpanContext } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import ContactList from '../components/ContactList';
 
 function SaleFormInner({ saleId }) {
@@ -10,14 +11,18 @@ function SaleFormInner({ saleId }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/sales/${saleId}`, {}, formSpanCtx)
-      .then((data) => setSale(data))
-      .catch(() => setSale({ id: saleId, title: 'Unknown', stage: '-', amount: '-', closeDate: '-', probability: '-' }))
-      .finally(() => {
-        setLoading(false);
-        endFormSpan();
-      });
+    otelContext.with(formSpanCtx, () =>
+      fetch(`/api/sales/${saleId}`)
+        .then((r) => r.json())
+        .then(setSale)
+        .catch(() => setSale({ title: 'Unknown', stage: '-', amount: '-', closeDate: '-', probability: '-' }))
+        .finally(() => setLoading(false))
+    );
   }, [saleId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!loading) endFormSpan();
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading sale...</div>;
 

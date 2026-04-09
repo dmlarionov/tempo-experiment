@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
-import { SpanProvider, tracedFetchJson } from '../telemetry';
-import { OtelSpanContext, OtelEndSpanContext } from '../telemetry/withSpan';
+import { context as otelContext } from '@opentelemetry/api';
+import { SpanProvider, OtelEndSpanContext } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import HoldingMain from '../components/HoldingMain';
 import ContactList from '../components/ContactList';
 
@@ -11,14 +12,18 @@ function OrganisationFormInner({ orgId }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/organisations/${orgId}`, {}, formSpanCtx)
-      .then((data) => setOrg(data))
-      .catch(() => setOrg({ id: orgId, name: 'Unknown', inn: '-', city: '-', holdingId: null }))
-      .finally(() => {
-        setLoading(false);
-        endFormSpan(); // form.organisation span ends when the org's own data is loaded
-      });
+    otelContext.with(formSpanCtx, () =>
+      fetch(`/api/organisations/${orgId}`)
+        .then((r) => r.json())
+        .then(setOrg)
+        .catch(() => setOrg({ name: 'Unknown', inn: '-', city: '-', holdingId: null }))
+        .finally(() => setLoading(false))
+    );
   }, [orgId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!loading) endFormSpan();
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading organisation...</div>;
 

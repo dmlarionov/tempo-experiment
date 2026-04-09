@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
-import { SpanProvider, tracedFetchJson } from '../telemetry';
-import { OtelSpanContext, OtelEndSpanContext } from '../telemetry/withSpan';
+import { context as otelContext } from '@opentelemetry/api';
+import { SpanProvider, OtelEndSpanContext } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import ContactList from '../components/ContactList';
 
 function LeadFormInner({ leadId }) {
@@ -10,14 +11,18 @@ function LeadFormInner({ leadId }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/leads/${leadId}`, {}, formSpanCtx)
-      .then((data) => setLead(data))
-      .catch(() => setLead({ id: leadId, name: 'Unknown', status: '-', source: '-', amount: '-', manager: '-' }))
-      .finally(() => {
-        setLoading(false);
-        endFormSpan(); // form.lead span ends when the form's own data is loaded
-      });
+    otelContext.with(formSpanCtx, () =>
+      fetch(`/api/leads/${leadId}`)
+        .then((r) => r.json())
+        .then(setLead)
+        .catch(() => setLead({ name: 'Unknown', status: '-', source: '-', amount: '-', manager: '-' }))
+        .finally(() => setLoading(false))
+    );
   }, [leadId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!loading) endFormSpan();
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading lead...</div>;
 

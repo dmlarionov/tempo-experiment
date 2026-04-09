@@ -1,14 +1,57 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"math/rand"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
+
+// -- OTel setup --
+
+func initTracer(ctx context.Context) (func(), error) {
+	endpoint := os.Getenv("OTLP_ENDPOINT")
+	if endpoint == "" {
+		endpoint = "http://localhost:4318"
+	}
+
+	exp, err := otlptracehttp.New(ctx,
+		otlptracehttp.WithEndpointURL(endpoint+"/v1/traces"),
+		otlptracehttp.WithInsecure(),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	res := resource.NewWithAttributes(
+		semconv.SchemaURL,
+		semconv.ServiceName("crm-backend"),
+	)
+
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exp),
+		sdktrace.WithResource(res),
+	)
+	otel.SetTracerProvider(tp)
+
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		tp.Shutdown(ctx)
+	}, nil
+}
 
 // -- Delay helpers --
 
@@ -106,10 +149,8 @@ func writeNotFound(w http.ResponseWriter) {
 	http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
 }
 
-// GET /api/holdings/:id
 func holdingHandler(w http.ResponseWriter, r *http.Request) {
-	// HIGH VARIANCE: 50-800ms — simulates a slow/variable data source
-	delayBetween(50, 800)
+	delayBetween(50, 800) // HIGH VARIANCE
 	idStr := strings.TrimPrefix(r.URL.Path, "/api/holdings/")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
@@ -124,12 +165,9 @@ func holdingHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, h)
 }
 
-// GET /api/holdings/:id/organisations
 func holdingOrgsHandler(w http.ResponseWriter, r *http.Request) {
 	delayBetween(80, 400)
-	path := r.URL.Path // /api/holdings/:id/organisations
-	parts := strings.Split(path, "/")
-	// parts: ["", "api", "holdings", ":id", "organisations"]
+	parts := strings.Split(r.URL.Path, "/")
 	if len(parts) < 5 {
 		writeNotFound(w)
 		return
@@ -146,7 +184,6 @@ func holdingOrgsHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, orgs)
 }
 
-// GET /api/organisations/:id
 func organisationHandler(w http.ResponseWriter, r *http.Request) {
 	delayBetween(30, 200)
 	idStr := strings.TrimPrefix(r.URL.Path, "/api/organisations/")
@@ -163,7 +200,6 @@ func organisationHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, org)
 }
 
-// GET /api/leads/:id
 func leadHandler(w http.ResponseWriter, r *http.Request) {
 	delayBetween(20, 150)
 	idStr := strings.TrimPrefix(r.URL.Path, "/api/leads/")
@@ -180,7 +216,6 @@ func leadHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, lead)
 }
 
-// GET /api/sales/:id
 func saleHandler(w http.ResponseWriter, r *http.Request) {
 	delayBetween(20, 150)
 	idStr := strings.TrimPrefix(r.URL.Path, "/api/sales/")
@@ -197,13 +232,11 @@ func saleHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, sale)
 }
 
-// GET /api/*/contacts  (contacts for any entity)
 func contactsHandler(w http.ResponseWriter, r *http.Request) {
 	delayBetween(40, 300)
 	writeJSON(w, contacts)
 }
 
-// GET /healthz
 func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("ok"))
@@ -214,7 +247,6 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 func router(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 
-	// CORS preflight
 	if r.Method == http.MethodOptions {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "traceparent,tracestate,content-type")
@@ -225,25 +257,18 @@ func router(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/healthz":
 		healthHandler(w, r)
-
 	case strings.HasSuffix(path, "/contacts"):
 		contactsHandler(w, r)
-
 	case strings.HasPrefix(path, "/api/holdings/") && strings.HasSuffix(path, "/organisations"):
 		holdingOrgsHandler(w, r)
-
 	case strings.HasPrefix(path, "/api/holdings/"):
 		holdingHandler(w, r)
-
 	case strings.HasPrefix(path, "/api/organisations/"):
 		organisationHandler(w, r)
-
 	case strings.HasPrefix(path, "/api/leads/"):
 		leadHandler(w, r)
-
 	case strings.HasPrefix(path, "/api/sales/"):
 		saleHandler(w, r)
-
 	default:
 		writeNotFound(w)
 	}
@@ -251,7 +276,18 @@ func router(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	rand.Seed(time.Now().UnixNano())
-	http.HandleFunc("/", router)
-	log.Println("CRM mock backend listening on :8080")
-	log.Fatal(http.ListenAndServe(":8080", nil))
+
+	ctx := context.Background()
+	shutdown, err := initTracer(ctx)
+	if err != nil {
+		log.Fatalf("failed to init tracer: %v", err)
+	}
+	defer shutdown()
+
+	// otelhttp wraps the handler: extracts traceparent from incoming request,
+	// creates a server span, and makes the span available via r.Context().
+	handler := otelhttp.NewHandler(http.HandlerFunc(router), "crm-backend")
+
+	log.Println("CRM backend listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", handler))
 }

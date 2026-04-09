@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
-import { SpanProvider, tracedFetchJson } from '../telemetry';
-import { OtelSpanContext, OtelEndSpanContext } from '../telemetry/withSpan';
+import { context as otelContext } from '@opentelemetry/api';
+import { SpanProvider, OtelEndSpanContext } from '../telemetry';
+import { OtelSpanContext } from '../telemetry/withSpan';
 import HoldingMain from '../components/HoldingMain';
 import HoldingClients from '../components/HoldingClients';
 import ContactList from '../components/ContactList';
@@ -12,14 +13,18 @@ function HoldingFormInner({ holdingId }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    tracedFetchJson(`/api/holdings/${holdingId}`, {}, formSpanCtx)
-      .then((data) => setHolding(data))
-      .catch(() => setHolding({ id: holdingId, name: 'Unknown' }))
-      .finally(() => {
-        setLoading(false);
-        endFormSpan(); // form.holding span ends when the holding's own data is loaded
-      });
+    otelContext.with(formSpanCtx, () =>
+      fetch(`/api/holdings/${holdingId}`)
+        .then((r) => r.json())
+        .then(setHolding)
+        .catch(() => setHolding({ name: 'Unknown' }))
+        .finally(() => setLoading(false))
+    );
   }, [holdingId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!loading) endFormSpan();
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="loading">Loading holding...</div>;
 
