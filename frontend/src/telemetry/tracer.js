@@ -17,12 +17,7 @@ const provider = new WebTracerProvider({
   spanProcessors: [
     new BatchSpanProcessor(
       new OTLPTraceExporter({
-        url: OTLP_URL,
-        // 'omit' prevents the browser from sending cookies/credentials with the
-        // OTLP export request. This allows Alloy to respond with
-        // Access-Control-Allow-Origin: * (wildcard is forbidden when
-        // credentials mode is 'include').
-        fetchOptions: { credentials: 'omit' },
+        url: OTLP_URL
       })
     ),
   ],

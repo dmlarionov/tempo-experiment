@@ -14,7 +14,7 @@ data:
         endpoint = "0.0.0.0:4318"
         // Allow CORS from any origin so the browser can POST traces directly
         cors {
-          allowed_origins = ["*"]
+          allowed_origins = ["http://localhost:30080"]
           allowed_headers = ["*"]
           max_age         = 7200
         }
