@@ -114,8 +114,6 @@ docker build \
 
 ### 2. Load images into your cluster
 
-For Kubernetes in Docker Desktop skip this step.
-
 ```bash
 # minikube
 minikube image load crm-otel-backend:latest
@@ -161,39 +159,17 @@ minikube service -n otel-poc grafana-nodeport
 
 ### 6. Dev cycle
 
-#### Rebuild
+Без учёта загрузки образов в Kubernetes цикл такой:
 
 ```bash
 # Backend
-docker build -t crm-otel-backend:latest ./backend
-
-# Frontend
-docker build --build-arg VITE_OTLP_ENDPOINT=http://localhost:30418 -t crm-otel-frontend:latest ./frontend
-```
-
-#### Reload images
-
-For Kubernetes in Docker Desktop skip this.
-
-```bash
-# minikube
-minikube image load crm-otel-backend:latest
-minikube image load crm-otel-frontend:latest
-
-# kind
-kind load docker-image crm-otel-backend:latest
-kind load docker-image crm-otel-frontend:latest
-```
-
-#### Redeploy
-
-```bash
-# Backend
+docker build -t crm-otel-backend:latest ./backend && \
 kubectl apply -f ./k8s/backend/deployment.yaml 2>&1 && \
 kubectl rollout restart deployment/backend -n otel-poc 2>&1 && \
 kubectl rollout status deployment/backend -n otel-poc --timeout=60s 2>&1
 
 # Frontend
+docker build --build-arg VITE_OTLP_ENDPOINT=http://localhost:30418 -t crm-otel-frontend:latest ./frontend && \
 kubectl apply -f ./k8s/frontend/deployment.yaml 2>&1 && \
 kubectl rollout restart deployment/frontend -n otel-poc 2>&1 && \
 kubectl rollout status deployment/frontend -n otel-poc --timeout=60s 2>&1
